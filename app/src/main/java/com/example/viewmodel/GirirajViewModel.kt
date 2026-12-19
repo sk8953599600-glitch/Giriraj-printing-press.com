@@ -850,7 +850,7 @@ class GirirajViewModel @JvmOverloads constructor(
                     )
                 )
             }
-            emitToast("Configure INSTAGRAM_APP_ID, INSTAGRAM_REDIRECT_URI, and HTTPS INSTAGRAM_BACKEND_URL in Secrets.")
+            emitToast("Instagram auto-sync is optional and disabled. Paste any public Reel URL below to add it manually.")
             return
         }
         val state = tokenVault.createAndStoreOAuthState()
@@ -943,6 +943,13 @@ class GirirajViewModel @JvmOverloads constructor(
     fun toggleInstagramAutoSync(enabled: Boolean) {
         viewModelScope.launch {
             val cur = repository.getInstagramAccountOnce()
+            val config = InstagramApiService.currentConfig()
+            if (enabled && !config.isOAuthReady && !cur.isConnected) {
+                InstagramSyncScheduler.cancelPeriodicSync(getApplication())
+                repository.saveInstagramAccount(cur.copy(autoSyncEnabled = false))
+                emitToast("Optional Instagram auto-sync needs Meta OAuth backend config. Manual Reel URLs work anytime.")
+                return@launch
+            }
             repository.saveInstagramAccount(cur.copy(autoSyncEnabled = enabled))
             if (enabled) {
                 InstagramSyncScheduler.schedulePeriodicSync(getApplication(), cur.syncIntervalHours)

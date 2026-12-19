@@ -2,6 +2,16 @@ name: Build Giriraj Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Select APK build(s) to generate'
+        required: false
+        default: both
+        type: choice
+        options:
+          - both
+          - debug
+          - release
   push:
     branches:
       - main
@@ -15,9 +25,14 @@ concurrency:
 
 jobs:
   build-apk:
-    name: Build Debug APK
+    name: Test & Build Android APKs
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # Optional Instagram API public config (leave unset to keep manual Reel URL mode only).
+      INSTAGRAM_APP_ID: ${{ vars.INSTAGRAM_APP_ID || '' }}
+      INSTAGRAM_REDIRECT_URI: ${{ vars.INSTAGRAM_REDIRECT_URI || 'girirajbags://instagram-auth' }}
+      INSTAGRAM_BACKEND_URL: ${{ vars.INSTAGRAM_BACKEND_URL || '' }}
 
     steps:
       - name: Checkout repository
@@ -38,7 +53,6 @@ jobs:
           set -euo pipefail
           yes | sdkmanager --licenses > /dev/null || true
 
-          # Detect exact SDK package names available for API 37 (compileSdk 37, minorApiLevel 0)
           AVAILABLE="$(sdkmanager --list 2>/dev/null || true)"
 
           PLATFORM_PKG=""
@@ -73,7 +87,24 @@ jobs:
         with:
           gradle-home-cache-cleanup: true
 
+      - name: Verify Gradle Wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f "gradle/wrapper/gradle-wrapper.jar" ]; then
+            echo "::error::Missing gradle/wrapper/gradle-wrapper.jar. Please make sure the gradle/wrapper directory is pushed to GitHub."
+            exit 1
+          fi
+          chmod +x gradlew
+
+      - name: Run unit & Robolectric tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew :app:testDebugUnitTest --stacktrace --no-daemon 2>&1 | tee test-error.log
+
       - name: Prepare debug signing keystore
+        if: ${{ github.event.inputs.build_type != 'release' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -96,38 +127,25 @@ jobs:
           fi
           test -s debug.keystore
 
-      - name: Verify Gradle Wrapper and build debug APK
+      - name: Build Debug APK
+        if: ${{ github.event.inputs.build_type != 'release' }}
         shell: bash
         run: |
           set -euo pipefail
-          if [ ! -f "gradle/wrapper/gradle-wrapper.jar" ]; then
-            echo "::error::Missing gradle/wrapper/gradle-wrapper.jar. Please make sure the gradle/wrapper directory is pushed to GitHub."
-            exit 1
-          fi
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug --stacktrace --no-daemon 2>&1 | tee build-error.log
-
-      - name: Verify APK output
-        shell: bash
-        run: |
-          set -euo pipefail
+          ./gradlew :app:assembleDebug --stacktrace --no-daemon 2>&1 | tee build-debug.log
           APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
-          if [ ! -f "$APK_PATH" ]; then
-            echo "::error::Build finished without generating $APK_PATH"
-            exit 1
-          fi
-          echo "APK generated successfully at: $APK_PATH"
-          ls -lh "$APK_PATH"
-          sha256sum "$APK_PATH"
+          test -f "$APK_PATH"
+          echo "DEBUG_APK_READY=true" >> "$GITHUB_ENV"
+          echo "Debug APK generated at $APK_PATH ($(du -h "$APK_PATH" | cut -f1))"
           {
-            echo "### Giriraj Printing Press Debug APK Ready"
-            echo "- **APK Path:** \`$APK_PATH\`"
-            echo "- **File Size:** $(du -h "$APK_PATH" | cut -f1)"
-            echo "- **Artifact Name:** \`giriraj-printing-press-debug-apk\`"
-            echo "- **How to download:** Scroll to the **Artifacts** section of this workflow run and tap \`giriraj-printing-press-debug-apk\`."
+            echo "### Debug APK Ready"
+            echo "- **Path:** \`$APK_PATH\`"
+            echo "- **Size:** $(du -h "$APK_PATH" | cut -f1)"
+            echo "- **Artifact:** \`giriraj-printing-press-debug-apk\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Debug APK Artifact
+        if: ${{ env.DEBUG_APK_READY == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: giriraj-printing-press-debug-apk
@@ -135,17 +153,85 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Check Release Signing Secrets
+        id: release_secrets
+        if: ${{ github.event.inputs.build_type != 'debug' }}
+        shell: bash
+        env:
+          HAS_KEYSTORE: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
+          HAS_STORE_PASS: ${{ secrets.STORE_PASSWORD != '' }}
+          HAS_KEY_PASS: ${{ secrets.KEY_PASSWORD != '' }}
+        run: |
+          set -euo pipefail
+          if [ "$HAS_KEYSTORE" = "true" ] && [ "$HAS_STORE_PASS" = "true" ] && [ "$HAS_KEY_PASS" = "true" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            if [ "${{ github.event.inputs.build_type }}" = "release" ]; then
+              echo "::error::Missing required GitHub Secrets for signed release build: RELEASE_KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD."
+              exit 1
+            fi
+            {
+              echo "### Signed Release APK Skipped"
+              echo "Add these 3 GitHub Repository Secrets (Settings → Secrets and variables → Actions) to enable automatic signed release APKs:"
+              echo "- \`RELEASE_KEYSTORE_BASE64\` (base64 of your upload keystore with alias \`upload\`)"
+              echo "- \`STORE_PASSWORD\`"
+              echo "- \`KEY_PASSWORD\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Build Signed Release APK
+        if: ${{ github.event.inputs.build_type != 'debug' && steps.release_secrets.outputs.configured == 'true' }}
+        shell: bash
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYSTORE_FILE="$RUNNER_TEMP/my-upload-key.jks"
+          tr -d '\r\n ' <<< "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+          test -s "$KEYSTORE_FILE"
+          export KEYSTORE_PATH="$KEYSTORE_FILE"
+          ./gradlew :app:assembleRelease --stacktrace --no-daemon 2>&1 | tee build-release.log
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          test -f "$APK_PATH"
+          echo "RELEASE_APK_READY=true" >> "$GITHUB_ENV"
+          echo "Signed Release APK generated at $APK_PATH ($(du -h "$APK_PATH" | cut -f1))"
+          {
+            echo "### Signed Release APK Ready"
+            echo "- **Path:** \`$APK_PATH\`"
+            echo "- **Size:** $(du -h "$APK_PATH" | cut -f1)"
+            echo "- **Artifact:** \`giriraj-printing-press-release-apk\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Signed Release APK Artifact
+        if: ${{ env.RELEASE_APK_READY == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: giriraj-printing-press-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Clean up temporary release keystore
+        if: always()
+        shell: bash
+        run: |
+          rm -f "$RUNNER_TEMP/my-upload-key.jks"
+
       - name: Show build failure details
         if: failure()
         shell: bash
         run: |
           {
             echo "### Build Failed — Real Error Summary"
-            if [ -f "build-error.log" ]; then
-              echo '```text'
-              tail -n 100 build-error.log
-              echo '```'
-            else
-              echo "Gradle build did not start (check the failed SDK/setup step logs above)."
-            fi
+            for log in test-error.log build-debug.log build-release.log; do
+              if [ -f "$log" ]; then
+                echo "#### $log"
+                echo '```text'
+                tail -n 80 "$log"
+                echo '```'
+              fi
+            done
           } >> "$GITHUB_STEP_SUMMARY"

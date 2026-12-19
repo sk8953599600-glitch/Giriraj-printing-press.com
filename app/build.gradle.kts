@@ -20,6 +20,15 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // Optional public Instagram configuration (defaults keep auto-sync safely disabled when unset).
+    // Manual Instagram Reel URL embedding works without any of these variables.
+    val optionalIgAppId = (System.getenv("INSTAGRAM_APP_ID") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+    val optionalIgRedirect = (System.getenv("INSTAGRAM_REDIRECT_URI") ?: "girirajbags://instagram-auth").replace("\\", "\\\\").replace("\"", "\\\"")
+    val optionalIgBackend = (System.getenv("INSTAGRAM_BACKEND_URL") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+    buildConfigField("String", "INSTAGRAM_APP_ID", "\"$optionalIgAppId\"")
+    buildConfigField("String", "INSTAGRAM_REDIRECT_URI", "\"$optionalIgRedirect\"")
+    buildConfigField("String", "INSTAGRAM_BACKEND_URL", "\"$optionalIgBackend\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -76,6 +85,9 @@ secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
   ignoreList.add("FIREBASE_APPCHECK_DEBUG_TOKEN")
+  ignoreList.add("INSTAGRAM_APP_ID")
+  ignoreList.add("INSTAGRAM_REDIRECT_URI")
+  ignoreList.add("INSTAGRAM_BACKEND_URL")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }

@@ -181,16 +181,15 @@ fun AdminInstagramReelsSection(
                             Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Icon(Icons.Rounded.Warning, contentDescription = null, tint = Terracotta, modifier = Modifier.size(18.dp))
-                                    Text("Meta API Setup Required", style = MaterialTheme.typography.titleSmall)
-                                }
-                                config.missingRequirements.forEach { req ->
-                                    Text("• $req", style = MaterialTheme.typography.bodySmall)
+                                    Text("Optional: Auto-Sync Disabled", style = MaterialTheme.typography.titleSmall)
                                 }
                                 Text(
-                                    "Required Meta permission: ${InstagramApiService.REQUIRED_SCOPE}. Configure values in AI Studio Secrets panel.",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    "No Instagram credentials are required to run this app or build the APK. Use the Manual Instagram Reel URL section below anytime, or configure optional Meta API variables later if you add an HTTPS backend.",
+                                    style = MaterialTheme.typography.bodySmall
                                 )
+                                config.missingRequirements.forEach { req ->
+                                    Text("• $req", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }
@@ -260,7 +259,8 @@ fun AdminInstagramReelsSection(
                             )
                         }
                         Switch(
-                            checked = account.autoSyncEnabled,
+                            checked = account.autoSyncEnabled && (config.isOAuthReady || account.isConnected),
+                            enabled = config.isOAuthReady || account.isConnected,
                             onCheckedChange = onToggleAutoSync,
                             modifier = Modifier.testTag("ig_autosync_switch")
                         )

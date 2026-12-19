@@ -377,19 +377,6 @@ fun AdminDashboardScreen(
                 onDeleteReel = onDeleteInstagramReel,
                 onRefreshGallery = onRefreshInstagramGallery
             )
-            AdminModule.INSTAGRAM_SYNC -> AdminInstagramReelsSection(
-                account = instagramAccount,
-                reels = instagramReels,
-                isSyncing = isSyncingInstagram,
-                onConnectInstagram = onConnectInstagram,
-                onDisconnectInstagram = onDisconnectInstagram,
-                onSyncNow = onSyncInstagramNow,
-                onToggleAutoSync = onToggleInstagramAutoSync,
-                onAddManualReel = onAddManualInstagramReel,
-                onToggleReelVisibility = onToggleInstagramReelVisibility,
-                onDeleteReel = onDeleteInstagramReel,
-                onRefreshGallery = onRefreshInstagramGallery
-            )
             AdminModule.VIDEOS -> AdminVideosSection(videos, onImportImage, onImportVideo, onSaveVideo, onDeleteVideo)
             AdminModule.ARTICLES -> AdminArticlesCmsSection(articles, onSaveArticle, onToggleArticlePublished, onDeleteArticle)
             AdminModule.POLICIES -> AdminPolicyPagesEditorSection(policyPages, onSavePolicyPage)

@@ -50,17 +50,19 @@ object InstagramSyncScheduler {
         val now = System.currentTimeMillis()
 
         if (!config.isOAuthReady && token.isNullOrBlank()) {
+            cancelPeriodicSync(context)
             igDao.upsertAccount(
                 existingAccount.copy(
                     isConnected = false,
+                    autoSyncEnabled = false,
                     connectionStatus = InstagramConnectionStatus.CONFIGURATION_REQUIRED,
                     lastSyncAt = now,
-                    lastSyncStatus = "Skipped",
+                    lastSyncStatus = "Auto-sync disabled (optional)",
                     lastSyncError = config.missingRequirements.joinToString(" • "),
                     updatedAt = now
                 )
             )
-            return "Meta Instagram API configuration required before syncing."
+            return "Instagram auto-sync is optional and currently disabled. Manual Reel URLs work normally."
         }
 
         if (token.isNullOrBlank()) {

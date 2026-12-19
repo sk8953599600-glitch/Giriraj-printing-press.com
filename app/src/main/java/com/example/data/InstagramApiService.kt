@@ -33,9 +33,9 @@ data class InstagramConfigStatus(
 
     val missingRequirements: List<String>
         get() = buildList {
-            if (!hasAppId) add("INSTAGRAM_APP_ID missing in AI Studio Secrets / .env")
-            if (!hasRedirectUri) add("INSTAGRAM_REDIRECT_URI missing in AI Studio Secrets / .env")
-            if (!hasBackendUrl) add("INSTAGRAM_BACKEND_URL (HTTPS token-exchange proxy) missing — Meta App Secret must never live in the APK")
+            if (!hasAppId) add("Optional: INSTAGRAM_APP_ID not configured (auto-sync disabled)")
+            if (!hasRedirectUri) add("Optional: INSTAGRAM_REDIRECT_URI not configured (default: girirajbags://instagram-auth)")
+            if (!hasBackendUrl) add("Optional: HTTPS INSTAGRAM_BACKEND_URL not configured (Meta App Secret must stay server-side)")
         }
 }
 
