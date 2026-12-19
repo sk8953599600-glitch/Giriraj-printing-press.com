@@ -1,0 +1,6 @@
+{
+  "name": "Giriraj Bags",
+  "description": "Carry bag catalog, custom printing gallery, video reels, WhatsApp enquiry, and admin dashboard for Giriraj Printing Press.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

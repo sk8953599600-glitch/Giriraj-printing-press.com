@@ -1,0 +1,151 @@
+name: Build Giriraj Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: giriraj-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Build Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK Platform 37.0 and Build Tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses > /dev/null || true
+
+          # Detect exact SDK package names available for API 37 (compileSdk 37, minorApiLevel 0)
+          AVAILABLE="$(sdkmanager --list 2>/dev/null || true)"
+
+          PLATFORM_PKG=""
+          if grep -q "platforms;android-37.0[[:space:]|]" <<< "$AVAILABLE"; then
+            PLATFORM_PKG="platforms;android-37.0"
+          elif grep -q "platforms;android-37[[:space:]|]" <<< "$AVAILABLE"; then
+            PLATFORM_PKG="platforms;android-37"
+          else
+            echo "::error::Android SDK Platform 37 (platforms;android-37.0 or platforms;android-37) is not available in sdkmanager."
+            grep "platforms;android-" <<< "$AVAILABLE" || true
+            exit 1
+          fi
+
+          BUILD_TOOLS_PKG=""
+          if grep -q "build-tools;37.0.0[[:space:]|]" <<< "$AVAILABLE"; then
+            BUILD_TOOLS_PKG="build-tools;37.0.0"
+          else
+            BUILD_TOOLS_PKG="$(awk '/build-tools;37\./ {print $1}' <<< "$AVAILABLE" | sort -V | tail -n 1)"
+          fi
+
+          if [ -z "$BUILD_TOOLS_PKG" ]; then
+            echo "::error::Android Build Tools 37.x is not available in sdkmanager."
+            grep "build-tools;" <<< "$AVAILABLE" || true
+            exit 1
+          fi
+
+          echo "Installing platform-tools, $PLATFORM_PKG, and $BUILD_TOOLS_PKG..."
+          sdkmanager "platform-tools" "$PLATFORM_PKG" "$BUILD_TOOLS_PKG"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Prepare debug signing keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f "debug.keystore" ]; then
+            echo "Using existing debug.keystore."
+          elif [ -f "debug.keystore.base64" ]; then
+            echo "Decoding debug.keystore from debug.keystore.base64..."
+            tr -d '\r\n ' < debug.keystore.base64 | base64 --decode > debug.keystore
+          else
+            echo "debug.keystore.base64 not found; generating standard Android debug keystore..."
+            keytool -genkeypair -noprompt \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          test -s debug.keystore
+
+      - name: Verify Gradle Wrapper and build debug APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f "gradle/wrapper/gradle-wrapper.jar" ]; then
+            echo "::error::Missing gradle/wrapper/gradle-wrapper.jar. Please make sure the gradle/wrapper directory is pushed to GitHub."
+            exit 1
+          fi
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --stacktrace --no-daemon 2>&1 | tee build-error.log
+
+      - name: Verify APK output
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "::error::Build finished without generating $APK_PATH"
+            exit 1
+          fi
+          echo "APK generated successfully at: $APK_PATH"
+          ls -lh "$APK_PATH"
+          sha256sum "$APK_PATH"
+          {
+            echo "### Giriraj Printing Press Debug APK Ready"
+            echo "- **APK Path:** \`$APK_PATH\`"
+            echo "- **File Size:** $(du -h "$APK_PATH" | cut -f1)"
+            echo "- **Artifact Name:** \`giriraj-printing-press-debug-apk\`"
+            echo "- **How to download:** Scroll to the **Artifacts** section of this workflow run and tap \`giriraj-printing-press-debug-apk\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: giriraj-printing-press-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Show build failure details
+        if: failure()
+        shell: bash
+        run: |
+          {
+            echo "### Build Failed — Real Error Summary"
+            if [ -f "build-error.log" ]; then
+              echo '```text'
+              tail -n 100 build-error.log
+              echo '```'
+            else
+              echo "Gradle build did not start (check the failed SDK/setup step logs above)."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

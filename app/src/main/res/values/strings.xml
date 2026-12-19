@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">Giriraj Bags</string>
+    <string name="brand_full_name">GIRIRAJ PRINTING PRESS</string>
+    <string name="brand_tagline">Premium Carry Bag Manufacturing &amp; Custom Printing</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_catalog">Catalog</string>
+    <string name="nav_reels">Reels</string>
+    <string name="nav_admin">Admin</string>
+    <string name="cta_view_products">View Products</string>
+    <string name="cta_get_best_price">Get Best Price</string>
+    <string name="cta_customize_bag">Customize Your Bag</string>
+    <string name="cta_contact_whatsapp">Contact on WhatsApp</string>
+    <string name="cta_enquire_whatsapp">ENQUIRE ON WHATSAPP</string>
+    <string name="cta_custom_requirement">SEND CUSTOM REQUIREMENT</string>
+    <string name="video_gallery_title">GIRIRAJ PRINTING PRESS – VIDEO GALLERY</string>
+    <string name="watch_on_instagram">Watch on Instagram</string>
+    <string name="whatsapp_fab_desc">Enquire on WhatsApp</string>
+    <string name="admin_login_title">Owner Admin Portal</string>
+    <string name="admin_local_notice">Offline-ready local database active on this device (Room SQLite). Cloud sync was skipped during setup.</string>
+</resources>
